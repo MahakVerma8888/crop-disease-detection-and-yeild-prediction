@@ -10,13 +10,14 @@ import sys
 import joblib
 import numpy as np
 import pandas as pd
-from flask import Flask, jsonify, render_template, request, send_from_directory
+from flask import Flask, jsonify, redirect, render_template, request, send_from_directory
 from PIL import Image, UnidentifiedImageError
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from core import gate as leaf_gate  # noqa: E402
-from core import impact  # noqa: E402
+from core import accounts, impact, store  # noqa: E402
+from core.accounts import current_user, login_required  # noqa: E402
 from core.advice import lookup  # noqa: E402
 from core.features import extract, load_rgb  # noqa: E402
 
@@ -25,6 +26,44 @@ ALLOWED = {"jpg", "jpeg", "png"}
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 6 * 1024 * 1024  # 6 MB upload cap
+
+
+def _secret():
+    key = os.environ.get("SEEDILY_SECRET")
+    if key:
+        return key
+    path = os.path.join(ROOT, "data", ".secret_key")  # generated once; keeps sessions valid across restarts
+    try:
+        return open(path).read().strip()
+    except OSError:
+        import secrets
+        key = secrets.token_hex(32)
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            open(path, "w").write(key)
+        except OSError:
+            pass
+        return key
+
+
+app.config.update(SECRET_KEY=_secret(), SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+                  SESSION_COOKIE_SECURE=bool(os.environ.get("RENDER")), PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 30,
+                  JSON_SORT_KEYS=False)
+store.init()
+app.register_blueprint(accounts.bp)
+
+
+@app.after_request
+def _headers(resp):
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("Referrer-Policy", "same-origin")
+    resp.headers.setdefault("Content-Security-Policy",
+                            "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+                            "script-src 'self'; font-src 'self'; frame-ancestors 'none'")
+    if request.path.startswith("/api/"):
+        resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 def _load(name):
@@ -44,8 +83,29 @@ def _report(name):
 
 
 @app.route("/")
-def index():
-    return render_template("index.html")
+def landing():
+    return render_template("landing.html", signed_in=current_user() is not None)
+
+
+@app.route("/login")
+def login_page():
+    if current_user():
+        return redirect("/app")
+    return render_template("auth.html", mode="login")
+
+
+@app.route("/signup")
+def signup_page():
+    if current_user():
+        return redirect("/app")
+    return render_template("auth.html", mode="signup")
+
+
+@app.route("/app")
+@app.route("/app/")
+@login_required
+def workspace():
+    return render_template("shell.html")
 
 
 @app.route("/health")
@@ -55,6 +115,7 @@ def health():
 
 
 @app.route("/api/meta")
+@login_required
 def meta():
     """Dropdown options and per-crop defaults for the yield form."""
     if YMETA is None:
@@ -76,6 +137,7 @@ def report_file(fn):
 
 
 @app.route("/api/disease", methods=["POST"])
+@login_required
 def disease():
     if DISEASE is None:
         return jsonify(error="Disease model not trained yet. Run scripts/train_disease.py"), 503
@@ -131,6 +193,7 @@ def _num(d, key, lo, hi):
 
 
 @app.route("/api/yield", methods=["POST"])
+@login_required
 def predict_yield():
     if YIELD is None:
         return jsonify(error="Yield model not trained yet. Run scripts/train_yield.py"), 503
@@ -181,6 +244,19 @@ def predict_yield():
                    production_unit="nuts" if coconut else "tonnes",
                    typical_low=ref and round(ref["y_p10"], 3), typical_median=ref and round(ref["y_median"], 3),
                    typical_high=ref and round(ref["y_p90"], 3), notes=notes, disease_impact=scenario)
+
+
+@app.route("/api/library")
+@login_required
+def library():
+    """Every condition the leaf model knows, with the same guidance the diagnosis shows."""
+    if DISEASE is None:
+        return jsonify(error="Disease model not trained yet."), 503
+    items = []
+    for label in DISEASE["classes"]:
+        info = lookup(label)
+        items.append({"label": label, **info, "yield_crop": impact.CROP_MAP.get(info["crop"])})
+    return jsonify(items=items)
 
 
 @app.errorhandler(413)

@@ -2,3 +2,6 @@ __pycache__/
 .pytest_cache/
 data/images/
 data/features_cache.npz
+data/seedily.db
+data/seedily.db-*
+data/.secret_key

@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seedily: crop disease and harvest planning</title>
+<meta name="description" content="Photograph a leaf, see what is likely wrong and what to do, then see what it could cost you at harvest.">
+<script src="{{ url_for('static', filename='theme.js') }}"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='base.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='landing.css') }}">
+</head>
+<body>
+<header class="nav" id="nav">
+  <div class="wrap navin">
+    <a class="logo" href="/" aria-label="Seedily home">{% include "_logo.html" %}<span>seedily</span></a>
+    <nav class="links" aria-label="Sections">
+      <a href="#how">How it works</a>
+      <a href="#tools">What you get</a>
+      <a href="#results">How accurate</a>
+      <a href="#faq">Questions</a>
+    </nav>
+    <div class="navcta">
+      {% if signed_in %}
+      <a class="btn small" href="/app">Open your workspace</a>
+      {% else %}
+      <a class="signin" href="/login">Sign in</a>
+      <a class="btn small" href="/signup">Create account</a>
+      {% endif %}
+    </div>
+  </div>
+</header>
+
+<main>
+<section class="hero">
+  <div class="wrap herogrid">
+    <div class="herotext">
+      <h1>Catch crop disease early. Plan the harvest around it.</h1>
+      <p class="lede">Take a photo of a leaf. Seedily tells you what is most likely wrong, what to do about it this week, and what it could cost you when the crop comes in.</p>
+      <div class="cta">
+        {% if signed_in %}
+        <a class="btn" href="/app">Open your workspace</a>
+        {% else %}
+        <a class="btn" href="/signup">Create your account</a>
+        <button class="btn ghost" id="guest" type="button">Try it without an account</button>
+        {% endif %}
+      </div>
+      <p class="fine" id="guest-err" role="alert" hidden></p>
+      <p class="fine">Works with a photo from any phone. Photos are checked in memory and never stored.</p>
+    </div>
+
+    <div class="stage" aria-hidden="true">
+      <div class="shot" id="shot" data-state="blight">
+        <svg viewBox="0 0 300 360" class="leafsvg">
+          <defs>
+            <filter id="soft"><feGaussianBlur stdDeviation="2.2"/></filter>
+            <linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="var(--leaf-a)"/><stop offset="1" stop-color="var(--leaf-b)"/></linearGradient>
+          </defs>
+          <path class="stem" d="M150 345 C150 356 148 366 146 372" />
+          <path class="leaf" d="M150 18 C238 68 276 172 232 262 C208 316 172 340 150 346 C128 340 92 316 68 262 C24 172 62 68 150 18Z" fill="url(#lg)"/>
+          <g class="veins" fill="none" stroke-linecap="round">
+            <path d="M150 30V344"/>
+            <path d="M150 90C128 100 108 112 92 130M150 90C172 100 192 112 208 130"/>
+            <path d="M150 150C122 160 98 178 82 202M150 150C178 160 202 178 218 202"/>
+            <path d="M150 215C128 224 110 240 100 262M150 215C172 224 190 240 200 262"/>
+          </g>
+          <g class="sp blight">
+            <ellipse cx="205" cy="150" rx="30" ry="24" filter="url(#soft)"/><ellipse cx="205" cy="150" rx="19" ry="14" class="core"/>
+            <ellipse cx="98" cy="235" rx="24" ry="20" filter="url(#soft)"/><ellipse cx="98" cy="235" rx="14" ry="11" class="core"/>
+            <ellipse cx="170" cy="278" rx="18" ry="13" filter="url(#soft)"/><ellipse cx="170" cy="278" rx="10" ry="7" class="core"/>
+          </g>
+          <g class="sp rust">
+            <circle cx="120" cy="110" r="4.5"/><circle cx="168" cy="102" r="3.8"/><circle cx="196" cy="130" r="4.4"/><circle cx="110" cy="160" r="3.6"/><circle cx="150" cy="175" r="4.8"/>
+            <circle cx="190" cy="190" r="3.9"/><circle cx="118" cy="205" r="4.6"/><circle cx="160" cy="230" r="3.7"/><circle cx="205" cy="226" r="4.2"/><circle cx="132" cy="262" r="3.9"/>
+            <circle cx="178" cy="268" r="4.5"/><circle cx="96" cy="188" r="3.5"/><circle cx="214" cy="170" r="3.6"/><circle cx="140" cy="132" r="3.4"/>
+          </g>
+        </svg>
+        <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+        <div class="beam"></div>
+      </div>
+      <div class="verdict" id="verdict">
+        <div class="vtop"><span class="vcrop" id="v-crop">Potato</span><span class="chip" id="v-chip">Water-mould disease</span></div>
+        <div class="vname" id="v-name">Late blight</div>
+        <div class="vbar"><i id="v-bar"></i></div>
+        <div class="vrow"><span>Confidence</span><b id="v-conf">91%</b></div>
+        <p class="vtip" id="v-tip">Remove infected plants and avoid wetting the leaves.</p>
+      </div>
+      <p class="sample">Sample result, shown for illustration</p>
+    </div>
+  </div>
+
+  <svg class="field" viewBox="0 0 1440 220" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <symbol id="sprout" viewBox="0 0 24 40"><path d="M12 40V18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/><path d="M12 22C12 12 6 6 0 6c0 9 5 16 12 16Z" fill="currentColor"/><path d="M12.6 18C12.6 10 17 5 24 4c0 8-4.6 14-11.4 14Z" fill="currentColor" opacity=".8"/></symbol>
+    </defs>
+    <rect y="120" width="1440" height="100" class="soil"/>
+    <g id="row3" class="row r3"></g><g id="row2" class="row r2"></g><g id="row1" class="row r1"></g>
+  </svg>
+</section>
+
+<section class="how" id="how">
+  <div class="wrap">
+    <h2>From a leaf to a plan, in three steps</h2>
+    <ol class="steps">
+      <li>
+        <span class="n">1</span>
+        <h3>Photograph one leaf</h3>
+        <p>Plain background, even light, leaf filling the frame. Seedily first checks that the picture is usable and asks for a retake if it is not.</p>
+      </li>
+      <li>
+        <span class="n">2</span>
+        <h3>Read the diagnosis</h3>
+        <p>You get the crop, the likely condition, how sure the model is, and what to do. When it is not sure enough, it says so instead of guessing.</p>
+      </li>
+      <li>
+        <span class="n">3</span>
+        <h3>Carry it into the harvest plan</h3>
+        <p>For potato, maize and soybean, the diagnosis flows into the yield planner and shows how much of the harvest is at risk.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="tools" id="tools">
+  <div class="wrap">
+    <h2>Four tools, one workspace</h2>
+    <div class="tool big">
+      <div class="ttext">
+        <h3>Leaf Doctor</h3>
+        <p>Recognises 38 crop and disease combinations across 14 crops, from apple scab to tomato mosaic virus. Every answer comes with a confidence reading and plain steps to take, and weak photos are turned away early.</p>
+      </div>
+      <div class="tmock">
+        <div class="m-head"><span>Maize</span><b>Common rust</b></div>
+        <div class="m-track"><i style="width:88%"></i><u style="left:50%"></u></div>
+        <div class="m-line"><span>Confidence</span><b>88%</b></div>
+        <ul class="m-list"><li>Plant resistant hybrids next season.</li><li>Scout early; treat only if it spreads.</li></ul>
+      </div>
+    </div>
+    <div class="tool big flip">
+      <div class="ttext">
+        <h3>Yield Planner</h3>
+        <p>Enter the crop, state, season and your field size. Seedily shows the expected harvest next to what similar fields have produced, and lowers it if a leaf check found disease in your field.</p>
+      </div>
+      <div class="tmock">
+        <div class="m-head"><span>Potato in Uttar Pradesh</span><b>95 tonnes from 4 ha</b></div>
+        <div class="m-range"><div class="band"></div><div class="pin"></div></div>
+        <div class="m-line"><span>With late blight on a quarter of the field</span><b>86 tonnes</b></div>
+      </div>
+    </div>
+    <div class="twoup">
+      <div class="tool small">
+        <h3>Journal</h3>
+        <p>Every diagnosis and estimate can be saved with your own note. Search it, export it, and see how a season went.</p>
+      </div>
+      <div class="tool small">
+        <h3>Crop Library</h3>
+        <p>Browse every condition the model knows: what it looks like, what causes it, and what growers usually do.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="results" id="results">
+  <div class="wrap resgrid">
+    <div>
+      <h2>How accurate is it, honestly?</h2>
+      <p class="big">On 1,685 photos the model had never seen, it named the right crop and condition <b>92.3%</b> of the time.</p>
+      <p>For harvest estimates, the typical error was about <b>16%</b> when predicting 2015 to 2020 from earlier years. A simple baseline missed by about 34%.</p>
+      <p class="fine">These tests use lab-style photos with one leaf on a plain background. Photos taken in a field will score lower, which is why Seedily answers “Not sure” below 50% confidence.</p>
+    </div>
+    <div class="bars" role="img" aria-label="Validation accuracy of three models: ExtraTrees 87.3 percent, SVM 89.9 percent, gradient boosting 91.9 percent">
+      <p class="bt">Three models tried on the same photos</p>
+      <div class="bar"><span>Gradient boosting (used)</span><div><i style="--w:91.9%"></i></div><b>91.9%</b></div>
+      <div class="bar"><span>Support vector machine</span><div><i class="o" style="--w:89.9%"></i></div><b>89.9%</b></div>
+      <div class="bar"><span>Extra trees</span><div><i class="o" style="--w:87.3%"></i></div><b>87.3%</b></div>
+      <p class="fine">Validation accuracy. The 92.3% above is the final, one-time score on the held-out test photos.</p>
+    </div>
+  </div>
+</section>
+
+<section class="limits">
+  <div class="wrap limgrid">
+    <h2>What Seedily cannot do yet</h2>
+    <ul>
+      <li>It was trained on lab photos, so a busy field photo with soil, hands or several leaves can fool it.</li>
+      <li>It does not know rice or wheat leaf diseases. The yield planner does cover both crops.</li>
+      <li>Harvest estimates describe typical outcomes for a crop, state and season. They do not see your soil, seed variety or this year’s weather.</li>
+      <li>Treatment advice is general. Check with your local agriculture office before you spray.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="faq" id="faq">
+  <div class="wrap faqgrid">
+    <h2>Questions people ask</h2>
+    <div>
+      <details><summary>Do you keep my photos?</summary><p>No. A photo is read into memory, turned into numbers, and discarded. Only the result you choose to save goes into your journal.</p></details>
+      <details><summary>Does it replace an agronomist?</summary><p>No. It is a first opinion you can get in seconds. For spraying decisions and anything that looks serious, talk to your local Krishi Vigyan Kendra or agriculture office.</p></details>
+      <details><summary>Which crops does it cover?</summary><p>Leaf diagnosis covers apple, blueberry, cherry, maize, grape, orange, peach, bell pepper, potato, raspberry, soybean, squash, strawberry and tomato. Yield estimates cover 55 crops across 30 states and union territories.</p></details>
+      <details><summary>Why does it sometimes say “Not sure”?</summary><p>When its best guess is below 50% confidence, a wrong answer would do more harm than a retake. The Model report in your workspace shows how accuracy rises as the threshold does.</p></details>
+      <details><summary>Do I need an account?</summary><p>You can try everything as a guest. An account keeps your journal across devices, and a guest session can be upgraded later without losing what you saved.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="close">
+  <div class="wrap">
+    <h2>Look at the next leaf before the weather turns.</h2>
+    <div class="cta">
+      {% if signed_in %}<a class="btn" href="/app">Open your workspace</a>{% else %}<a class="btn" href="/signup">Create your account</a><a class="btn ghost" href="/login">Sign in</a>{% endif %}
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap footin">
+    <a class="logo" href="/">{% include "_logo.html" %}<span>seedily</span></a>
+    <p>Leaf images from PlantVillage (Hughes and Salathé, 2015). Yield records from Indian state-level crop statistics, 1997 to 2020. Built by Shikhar Dixit, Mahak Verma, Priyanshi Upadhyay and Aryan Pratap Singh Rathi at IILM University.</p>
+  </div>
+</footer>
+<script src="{{ url_for('static', filename='landing.js') }}"></script>
+</body>
+</html>

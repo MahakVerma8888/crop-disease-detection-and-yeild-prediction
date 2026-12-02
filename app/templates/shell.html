@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seedily workspace</title>
+<script src="{{ url_for('static', filename='theme.js') }}"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='base.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='platform.css') }}">
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side">
+    <a class="logo" href="/">{% include "_logo.html" %}<span>seedily</span></a>
+    <nav id="nav" aria-label="Workspace">
+      <a href="#/dashboard" data-v="dashboard"><svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V20h-5v-5.5H9V20H4z"/></svg>Home</a>
+      <a href="#/leaf" data-v="leaf"><svg viewBox="0 0 24 24"><path d="M5 19C5 10 10 5 19 5c0 9-5 14-14 14Z"/><path d="M5 19 13 11"/></svg>Leaf Doctor</a>
+      <a href="#/yield" data-v="yield"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Yield Planner</a>
+      <a href="#/journal" data-v="journal"><svg viewBox="0 0 24 24"><path d="M6 4h11a2 2 0 0 1 2 2v14H8a2 2 0 0 1-2-2zM6 18a2 2 0 0 1 2-2h11M10 8h6"/></svg>Journal</a>
+      <a href="#/library" data-v="library"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>Crop Library</a>
+      <a href="#/report" data-v="report"><svg viewBox="0 0 24 24"><path d="M5 20V9M12 20V4M19 20v-8"/></svg>Model report</a>
+      <a href="#/settings" data-v="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>Settings</a>
+    </nav>
+    <div class="who">
+      <div class="avatar" id="avatar" aria-hidden="true"></div>
+      <div class="whotxt"><b id="who-name"></b><span id="who-sub"></span></div>
+      <button class="out" id="signout" type="button" title="Sign out" aria-label="Sign out"><svg viewBox="0 0 24 24"><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/></svg></button>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+  <div class="main">
+    <header class="bar">
+      <button class="menu" id="menu" type="button" aria-label="Open menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <a class="logo sm" href="/">{% include "_logo.html" %}<span>seedily</span></a>
+    </header>
+    <main id="view" tabindex="-1" aria-live="polite"></main>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="{{ url_for('static', filename='platform.js') }}"></script>
+</body>
+</html>

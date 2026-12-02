@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ "Create your account" if mode == "signup" else "Sign in" }} | Seedily</title>
+<script src="{{ url_for('static', filename='theme.js') }}"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='base.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='auth.css') }}">
+</head>
+<body data-mode="{{ mode }}">
+<div class="split">
+  <section class="formside">
+    <a class="logo" href="/">{% include "_logo.html" %}<span>seedily</span></a>
+    <div class="box">
+      {% if mode == "signup" %}
+      <h1>Create your account</h1>
+      <p class="sub">Keep your diagnoses and harvest estimates in one journal, on any device.</p>
+      <form id="form" novalidate>
+        <label class="f">Your name<input id="name" autocomplete="name" required maxlength="60"></label>
+        <label class="f">Email<input id="email" type="email" autocomplete="email" required></label>
+        <label class="f">Password<input id="password" type="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters.</small></label>
+        <p class="msg err" id="err" role="alert" hidden></p>
+        <button class="btn wide" id="go" type="submit">Create account</button>
+      </form>
+      <p class="alt">Already have an account? <a href="/login">Sign in</a></p>
+      {% else %}
+      <h1>Welcome back</h1>
+      <p class="sub">Sign in to open your journal and pick up where you left off.</p>
+      <form id="form" novalidate>
+        <label class="f">Email<input id="email" type="email" autocomplete="email" required></label>
+        <label class="f">Password<input id="password" type="password" autocomplete="current-password" required></label>
+        <p class="msg err" id="err" role="alert" hidden></p>
+        <button class="btn wide" id="go" type="submit">Sign in</button>
+      </form>
+      <p class="alt">New here? <a href="/signup">Create an account</a></p>
+      {% endif %}
+      <div class="or"><span>or</span></div>
+      <button class="btn ghost wide" id="guest" type="button">Continue as a guest</button>
+      <p class="fine">A guest session can be turned into a full account later from Settings.</p>
+    </div>
+  </section>
+  <aside class="art" aria-hidden="true">
+    <svg viewBox="0 0 400 520" preserveAspectRatio="xMidYMax slice">
+      <rect width="400" height="520" fill="var(--paddy)"/>
+      <circle cx="300" cy="120" r="52" fill="#F0B429"/>
+      <g fill="#2C5A29"><path d="M0 330C80 290 140 300 210 270C280 240 340 250 400 220V520H0Z"/></g>
+      <g fill="#245021"><path d="M0 400C90 370 160 380 230 350C300 320 350 330 400 305V520H0Z"/></g>
+      <g stroke="#1B3E1A" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7">
+        <path d="M0 440C120 420 260 425 400 400"/><path d="M0 470C130 450 270 455 400 430"/><path d="M0 500C140 480 280 485 400 460"/>
+      </g>
+    </svg>
+    <blockquote>Look at the leaf. Read the diagnosis. Plan the harvest.</blockquote>
+  </aside>
+</div>
+<script src="{{ url_for('static', filename='auth.js') }}"></script>
+</body>
+</html>

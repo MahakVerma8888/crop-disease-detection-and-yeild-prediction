@@ -11,9 +11,18 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "app"))
 from app import app  # noqa: E402
+from core import accounts  # noqa: E402
 
 GOOD = {"Crop": "Rice", "State": "Punjab", "Season": "Kharif", "Crop_Year": 2019,
         "Area": 2, "Annual_Rainfall": 800, "Fert_per_ha": 150, "Pest_per_ha": 0.4}
+
+
+def authed():
+    c = app.test_client()
+    c.environ_base["HTTP_X_REQUESTED_WITH"] = "seedily"
+    accounts._attempts.clear()
+    assert c.post("/api/auth/guest").status_code == 201
+    return c
 
 
 def png_bytes(color=(40, 140, 60), size=(200, 160)):
@@ -25,7 +34,7 @@ def png_bytes(color=(40, 140, 60), size=(200, 160)):
 
 class ApiTests(unittest.TestCase):
     def setUp(self):
-        self.c = app.test_client()
+        self.c = authed()
 
     # ---- basics
     def test_health_and_page(self):
@@ -34,7 +43,7 @@ class ApiTests(unittest.TestCase):
         self.assertTrue(r.json["disease_model"] and r.json["yield_model"])
         page = self.c.get("/")
         self.assertEqual(page.status_code, 200)
-        self.assertIn(b"Smart Crop", page.data)
+        self.assertIn(b"Seedily", page.data)
 
     def test_meta(self):
         j = self.c.get("/api/meta").json
@@ -142,7 +151,7 @@ class LinkTests(unittest.TestCase):
     """The leaf result and the yield estimate are connected for crops both datasets cover."""
 
     def setUp(self):
-        self.c = app.test_client()
+        self.c = authed()
 
     # ---- core.impact
     def test_crop_map_targets_exist_in_yield_data(self):
@@ -241,3 +250,70 @@ class LinkTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def fresh():
+    accounts._attempts.clear()
+    c = app.test_client()
+    c.environ_base["HTTP_X_REQUESTED_WITH"] = "seedily"
+    return c
+
+
+class AccountTests(unittest.TestCase):
+    def test_protected_routes_need_login(self):
+        c = fresh()
+        for url in ("/api/meta", "/api/journal", "/api/dashboard", "/api/me", "/api/library"):
+            self.assertEqual(c.get(url).status_code, 401, url)
+        self.assertEqual(c.post("/api/yield", json=GOOD).status_code, 401)
+        self.assertEqual(c.get("/app").status_code, 302)
+        self.assertEqual(c.get("/").status_code, 200)
+
+    def test_csrf_header_required(self):
+        c = app.test_client()
+        accounts._attempts.clear()
+        self.assertEqual(c.post("/api/auth/guest").status_code, 403)
+
+    def test_signup_login_logout(self):
+        c = fresh()
+        email = f"t{os.urandom(4).hex()}@example.com"
+        self.assertEqual(c.post("/api/auth/signup", json={"name": "Test User", "email": email, "password": "short"}).status_code, 400)
+        self.assertEqual(c.post("/api/auth/signup", json={"name": "Test User", "email": email, "password": "longenough1"}).status_code, 201)
+        self.assertEqual(c.get("/api/me").json["user"]["email"], email)
+        self.assertEqual(c.post("/api/auth/signup", json={"name": "Dup", "email": email, "password": "longenough1"}).status_code, 409)
+        c.post("/api/auth/logout")
+        self.assertEqual(c.get("/api/me").status_code, 401)
+        self.assertEqual(c.post("/api/auth/login", json={"email": email, "password": "wrong-pass"}).status_code, 401)
+        self.assertEqual(c.post("/api/auth/login", json={"email": email, "password": "longenough1"}).status_code, 200)
+        self.assertEqual(c.delete("/api/me", json={"password": "longenough1"}).status_code, 200)
+        self.assertEqual(c.get("/api/me").status_code, 401)
+
+    def test_journal_crud_and_isolation(self):
+        a, b = authed(), authed()
+        r = a.post("/api/journal", json={"kind": "leaf", "title": "Potato: Late blight", "summary": {"confidence": 0.9}})
+        self.assertEqual(r.status_code, 201)
+        i = r.json["item"]["id"]
+        self.assertEqual(a.patch(f"/api/journal/{i}", json={"note": "north plot"}).status_code, 200)
+        self.assertEqual(a.get("/api/journal").json["items"][0]["note"], "north plot")
+        self.assertEqual(len(b.get("/api/journal").json["items"]), 0)
+        self.assertEqual(b.delete(f"/api/journal/{i}").status_code, 404)
+        self.assertEqual(a.post("/api/journal", json={"kind": "bogus", "title": "x", "summary": {}}).status_code, 400)
+        self.assertIn("text/csv", a.get("/api/journal/export.csv").content_type)
+        self.assertEqual(a.delete(f"/api/journal/{i}").status_code, 200)
+        self.assertEqual(a.get("/api/dashboard").json["counts"]["leaf"], 0)
+
+    def test_prefs_validation_and_guest_upgrade(self):
+        c = authed()
+        self.assertEqual(c.patch("/api/me", json={"prefs": {"theme": "neon"}}).status_code, 400)
+        self.assertEqual(c.patch("/api/me", json={"prefs": {"theme": "dark", "area_unit": "acre"}}).status_code, 200)
+        self.assertEqual(c.get("/api/me").json["user"]["prefs"]["area_unit"], "acre")
+        c.post("/api/journal", json={"kind": "yield", "title": "t", "summary": {}})
+        email = f"u{os.urandom(4).hex()}@example.com"
+        self.assertEqual(c.post("/api/auth/upgrade", json={"name": "Up Grade", "email": email, "password": "longenough1"}).status_code, 200)
+        self.assertFalse(c.get("/api/me").json["user"]["guest"])
+        self.assertEqual(len(c.get("/api/journal").json["items"]), 1)
+
+    def test_security_headers_and_library(self):
+        c = authed()
+        r = c.get("/api/library")
+        self.assertGreater(len(r.json["items"]), 30)
+        self.assertIn("script-src 'self'", c.get("/").headers["Content-Security-Policy"])

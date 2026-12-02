@@ -1,0 +1,73 @@
+@font-face{font-family:"Bitter";src:url("fonts/bitter.woff") format("woff");font-weight:100 900;font-display:swap}
+@font-face{font-family:"DM Sans";src:url("fonts/dmsans.woff") format("woff");font-weight:100 1000;font-display:swap}
+
+:root{
+  --ink:#1B2447; --ink-2:#4A5373; --ink-3:#7A819B;
+  --paper:#F5F7F1; --surface:#FFFFFF; --sunk:#ECF0E6; --line:#D9DFCF; --line-2:#C3CBB6;
+  --paddy:#3F7D3A; --paddy-d:#2C5A29; --paddy-l:#E3EFDC;
+  --turmeric:#F0B429; --turmeric-d:#8A6200; --turmeric-l:#FBEFC9;
+  --chilli:#B83A2A; --chilli-l:#F6DEDA;
+  --sky:#DCE9EC;
+  --head:"Bitter",Georgia,"Times New Roman",serif;
+  --body:"DM Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  --r:10px; --ring:0 0 0 3px rgba(63,125,58,.35);
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --ink:#E7EBF5; --ink-2:#B0B8CF; --ink-3:#8790AB;
+  --paper:#0F1424; --surface:#171E33; --sunk:#1D2540; --line:#2A3354; --line-2:#3A4570;
+  --paddy:#7DBB6F; --paddy-d:#9AD08D; --paddy-l:#1F3326;
+  --turmeric-d:#F0B429; --turmeric-l:#3A2E0E; --chilli:#F08A7B; --chilli-l:#3C1D1A; --sky:#18233C;
+  --ring:0 0 0 3px rgba(125,187,111,.45);
+  color-scheme:dark;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --ink:#E7EBF5; --ink-2:#B0B8CF; --ink-3:#8790AB;
+    --paper:#0F1424; --surface:#171E33; --sunk:#1D2540; --line:#2A3354; --line-2:#3A4570;
+    --paddy:#7DBB6F; --paddy-d:#9AD08D; --paddy-l:#1F3326;
+    --turmeric-d:#F0B429; --turmeric-l:#3A2E0E; --chilli:#F08A7B; --chilli-l:#3C1D1A; --sky:#18233C;
+    --ring:0 0 0 3px rgba(125,187,111,.45);
+    color-scheme:dark;
+  }
+}
+
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 1rem/1.6 var(--body);-webkit-font-smoothing:antialiased}
+h1,h2,h3,h4{font-family:var(--head);line-height:1.15;margin:0;letter-spacing:-.01em}
+p{margin:0}
+a{color:inherit}
+img,svg{max-width:100%}
+:focus-visible{outline:none;box-shadow:var(--ring);border-radius:6px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font:600 1rem var(--body);padding:12px 22px;border-radius:999px;border:2px solid var(--paddy);background:var(--paddy);color:#fff;text-decoration:none;cursor:pointer;transition:background .15s,transform .15s}
+:root[data-theme="dark"] .btn{color:#0F1424}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn{color:#0F1424}}
+.btn:hover:not(:disabled){background:var(--paddy-d);border-color:var(--paddy-d)}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line-2)}
+:root[data-theme="dark"] .btn.ghost{color:var(--ink)}
+.btn.ghost:hover:not(:disabled){border-color:var(--ink);background:transparent}
+.btn.small{padding:8px 16px;font-size:.92rem}
+.btn.danger{background:transparent;color:var(--chilli);border-color:var(--chilli)}
+.btn.danger:hover:not(:disabled){background:var(--chilli);color:#fff;border-color:var(--chilli)}
+
+label.f{display:block;font:600 .9rem var(--body);color:var(--ink-2)}
+label.f>input,label.f>select,label.f>textarea{display:block;width:100%;margin-top:6px;font:400 1rem var(--body);color:var(--ink);background:var(--surface);border:1.5px solid var(--line-2);border-radius:var(--r);padding:11px 12px}
+label.f>input:focus,label.f>select:focus,label.f>textarea:focus{outline:none;border-color:var(--paddy);box-shadow:var(--ring)}
+label.f>textarea{resize:vertical;min-height:84px}
+.msg{font-size:.95rem;border-radius:var(--r);padding:10px 12px}
+.msg.err{background:var(--chilli-l);color:var(--chilli);border:1px solid var(--chilli)}
+.msg.ok{background:var(--paddy-l);color:var(--paddy-d);border:1px solid var(--paddy)}
+.msg[hidden]{display:none}
+
+.logo{display:inline-flex;align-items:center;gap:10px;text-decoration:none;font:800 1.45rem var(--head);letter-spacing:-.02em;color:var(--ink)}
+.logo svg{flex:none}
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+:root[data-theme="dark"] .btn.danger,:root:not([data-theme="light"]) .btn.danger{color:var(--chilli)}
+:root[data-theme="dark"] .btn.danger:hover:not(:disabled){color:#0F1424}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn.danger{color:var(--chilli)}:root:not([data-theme="light"]) .btn.danger:hover:not(:disabled){color:#0F1424}}

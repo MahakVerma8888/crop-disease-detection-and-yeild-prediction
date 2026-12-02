@@ -1,13 +1,15 @@
-# Smart Crop: Disease Detection and Yield Prediction
+# Seedily: crop disease detection and yield planning
 
-A web app with two tools:
+Seedily is a small web platform for growers. You open a landing page, create an account (or try it as a guest) and work inside a workspace with these modules:
 
-1. **Check a leaf.** Upload a leaf photo and get the crop, the disease (or "healthy"), a confidence score, and general crop-protection steps. If the model is unsure it says so instead of guessing.
-2. **Estimate yield.** Enter crop, state, season, year, rainfall, fertiliser and pesticide per hectare, and your field area. It returns expected yield per hectare, total production, and how that compares with historical records for the crop.
+- **Leaf Doctor.** Upload a leaf photo and get the crop, the disease (or "healthy"), a confidence score and general crop-protection steps. If the model is unsure it says so instead of guessing.
+- **Yield Planner.** Enter crop, state, season, year, rainfall, fertiliser and pesticide per hectare and the field size. It returns yield per hectare, total production and how that compares with historical records. A diagnosis from Leaf Doctor can be carried in as a disease scenario.
+- **Journal.** Every diagnosis and estimate can be saved, searched, annotated and exported as CSV.
+- **Crop Library.** Browse all 38 conditions the model recognises, with what they look like and what growers usually do.
+- **Model report.** Measured accuracy, confidence trade-offs, confusion matrix and known limits.
+- **Settings.** Profile, theme, area unit (hectares or acres), default state, auto-save, password change, data export and account deletion.
 
-A third tab, **How well it works**, shows the measured accuracy, a confusion matrix and the known limits.
-
-Everything runs locally and offline (no CDN, no external API), so it works at an exhibition without Wi-Fi.
+Everything runs without a CDN or external API (fonts are bundled), so it works offline.
 
 ## Run it
 
@@ -22,15 +24,16 @@ Trained models are already in `models/`. To retrain:
 python scripts/train_yield.py                 # uses data/crop_yield.csv
 python scripts/train_disease.py data/images   # folder of class sub-folders (PlantVillage layout)
 python scripts/train_gate.py                  # photo-check thresholds
-python -m pytest tests                        # 22 tests
+python -m pytest tests                        # 28 tests
 ```
 
 ## Project layout
 
 | Path | What it is |
 |---|---|
-| `app/app.py` | Flask server and JSON API (`/api/disease`, `/api/yield`, `/api/meta`, `/api/report`, `/health`) |
-| `app/templates`, `app/static` | The web interface (plain HTML, CSS, JS) |
+| `app/app.py` | Flask server, pages (`/`, `/login`, `/signup`, `/app`) and the model API (`/api/disease`, `/api/yield`, `/api/meta`, `/api/library`, `/api/report`, `/health`) |
+| `core/accounts.py`, `core/store.py` | Accounts, sessions, journal and settings on SQLite (`data/seedily.db`) |
+| `app/templates`, `app/static` | Landing page, sign-in pages and the workspace (plain HTML, CSS, JS, no build step) |
 | `core/features.py` | Leaf-image feature extraction (colour, texture, edges), shared by training and the app |
 | `core/advice.py` | General crop-protection guidance per disease |
 | `core/gate.py` | Photo check: rejects blank, noisy or plant-free images before classification |
@@ -44,6 +47,13 @@ python -m pytest tests                        # 22 tests
 | `reports/` | Metrics (JSON) and the confusion matrix image |
 | `data/crop_yield.csv` | Yield dataset |
 | `tests/test_app.py` | Automated checks for the API, including the leaf-to-yield link |
+
+## Accounts and deployment
+
+- Passwords are hashed (werkzeug). Sessions are signed cookies. State-changing API calls need an `X-Requested-With` header, and the app sends a strict Content-Security-Policy.
+- Environment variables: `SEEDILY_SECRET` (cookie signing key; set it on any hosted deployment) and `SEEDILY_DB` (path of the SQLite file). Without them the app creates `data/.secret_key` and `data/seedily.db`, both git-ignored.
+- On Render's free tier the disk is ephemeral, so accounts and journals are wiped on redeploy or after the service sleeps. For permanent data use a persistent disk (point `SEEDILY_DB` at it) or move the store to Postgres.
+- There is no password-reset email flow yet.
 
 ## Data
 
