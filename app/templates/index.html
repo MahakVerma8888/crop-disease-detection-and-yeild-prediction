@@ -28,6 +28,7 @@
   <div class="input">
     <h2>Leaf photo</h2>
     <p class="hint">Use one leaf on a plain background, in even light, filling most of the frame. JPG or PNG, up to 6 MB.</p>
+    <p class="ctx-line" id="leaf-ctx" hidden></p>
     <label class="drop" id="drop" tabindex="0">
       <input type="file" id="file" accept="image/png,image/jpeg">
       <img id="preview" alt="Selected leaf preview" hidden>
@@ -50,6 +51,16 @@
   <form class="input" id="yform" novalidate>
     <h2>Field details</h2>
     <p class="hint">Fertiliser and pesticide are amounts per hectare. Choosing a crop fills typical values you can change.</p>
+    <fieldset class="ctx" id="ctx" hidden>
+      <legend>Disease found on the leaf check</legend>
+      <p class="ctx-line" id="ctx-line"></p>
+      <div class="grid">
+        <label>Share of the field affected (%) <input id="f-affected" type="number" min="0" max="100" step="any"></label>
+        <label>Yield lost on affected plants (%) <input id="f-loss" type="number" min="0" max="100" step="any"></label>
+      </div>
+      <p class="fine">The loss rate is an assumed planning figure, not learned from the data. Change it to match advice from your local agriculture office.</p>
+      <button type="button" class="quiet" id="ctx-clear">Ignore the disease</button>
+    </fieldset>
     <div class="grid">
       <label>Crop <select id="f-crop" required></select></label>
       <label>State <select id="f-state" required></select></label>

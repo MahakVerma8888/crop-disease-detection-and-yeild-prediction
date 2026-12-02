@@ -27,6 +27,34 @@ function showTab(name) {
 }
 tabs.forEach((t) => $("t-" + t).addEventListener("click", () => showTab(t)));
 
+/* ---------- link between the two tools ----------
+   A confident leaf diagnosis can be carried into the yield tab (crop + disease scenario),
+   and a yield estimate can send the user to check a leaf of the same crop. */
+let DIAG = null; // { crop, condition, kind, yieldCrop, lossDefault, shareDefault }
+function updateCtx() {
+  const on = !!DIAG;
+  $("ctx").hidden = !on;
+  if (on) $("ctx-line").textContent = `${DIAG.crop}: ${DIAG.condition}. The estimate below is lowered by this disease.`;
+}
+async function carryToYield(link, p) {
+  DIAG = { crop: p.crop, condition: p.condition, kind: p.kind, yieldCrop: link.yield_crop,
+           lossDefault: link.loss_in_affected_default, shareDefault: link.affected_share_default };
+  showTab("yield");
+  await initYield();
+  if (!META) return;
+  $("f-crop").value = DIAG.yieldCrop; applyDefaults();
+  $("f-affected").value = Math.round(DIAG.shareDefault * 100);
+  $("f-loss").value = Math.round(DIAG.lossDefault * 100);
+  updateCtx();
+}
+function goCheckLeaf(crop) {
+  showTab("leaf");
+  const c = $("leaf-ctx");
+  c.textContent = `You are checking ${crop} leaves. A confident result can be carried back into your yield estimate.`;
+  c.hidden = false;
+}
+$("ctx-clear").addEventListener("click", () => { DIAG = null; updateCtx(); });
+
 /* ---------- leaf check ---------- */
 let chosen = null;
 const drop = $("drop");
@@ -94,6 +122,18 @@ function renderLeaf(j) {
       body.append(el("h3", {}, p.healthy ? "Keep it that way" : "What to do"), el("ul", {}, ...p.actions.map((a) => el("li", {}, a))));
     }
   }
+  if (ok && j.yield_link) {
+    const lk = j.yield_link;
+    if (lk.available) {
+      const btn = el("button", { class: "primary", type: "button" }, p.healthy ? "Use this crop in a yield estimate" : "See what this means for yield");
+      btn.addEventListener("click", () => carryToYield(lk, p));
+      body.append(el("div", { class: "linkcard" },
+        el("h3", {}, "Next: yield"),
+        el("p", {}, p.healthy ? `No disease found on this ${p.crop} leaf. Estimate the yield for this crop.`
+                              : `Carry this diagnosis into the yield estimate for ${lk.yield_crop} to see how much production it could cost.`),
+        btn));
+    } else body.append(el("p", { class: "fine" }, lk.reason));
+  }
   body.append(el("h3", {}, "Other possibilities"),
     el("ul", { class: "alts" }, ...j.top3.map((t) => el("li", {},
       el("div", {}, `${t.crop}: ${t.condition}`, el("div", { class: "bar" }, el("i", { style: `width:${(t.probability * 100).toFixed(1)}%` }))),
@@ -109,8 +149,9 @@ function renderLeaf(j) {
 }
 
 /* ---------- yield ---------- */
-let META = null;
-async function initYield() {
+let META = null, YREADY = null;
+function initYield() { return (YREADY = YREADY || loadYield().finally(() => { if (!META) YREADY = null; })); }
+async function loadYield() {
   if (META) return;
   try {
     const r = await fetch("/api/meta");
@@ -123,7 +164,7 @@ async function initYield() {
   fill("f-season", META.seasons, "Kharif");
   $("f-year").value = new Date().getFullYear();
   applyDefaults();
-  $("f-crop").addEventListener("change", applyDefaults);
+  $("f-crop").addEventListener("change", () => { applyDefaults(); if (DIAG && $("f-crop").value !== DIAG.yieldCrop) { DIAG = null; updateCtx(); } });
   $("f-state").addEventListener("change", () => { const r = META.state_rain[$("f-state").value]; if (r) $("f-rain").value = Math.round(r); });
 }
 function applyDefaults() {
@@ -144,6 +185,8 @@ $("yform").addEventListener("submit", async (e) => {
     Crop_Year: $("f-year").value, Area: $("f-area").value, Annual_Rainfall: $("f-rain").value,
     Fert_per_ha: $("f-fert").value, Pest_per_ha: $("f-pest").value,
   };
+  if (DIAG && $("f-crop").value === DIAG.yieldCrop)
+    body.disease = { crop: DIAG.crop, condition: DIAG.condition, affected_share: $("f-affected").value, loss_in_affected: $("f-loss").value };
   $("go-yield").disabled = true; $("go-yield").textContent = "Estimating…";
   try {
     const r = await fetch("/api/yield", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -156,7 +199,7 @@ $("yform").addEventListener("submit", async (e) => {
 
 function renderYield(j, body) {
   const b = el("div", { class: "body" });
-  b.append(el("h3", {}, "Expected production"),
+  b.append(el("h3", {}, j.disease_impact ? "Expected production if the field is healthy" : "Expected production"),
     el("p", {}, el("b", {}, `${fmt(j.production)} ${j.production_unit}`), ` from ${fmt(body.Area)} ha`));
   if (j.typical_low != null) {
     const lo = j.typical_low, hi = j.typical_high, v = j.yield_per_ha;
@@ -168,6 +211,19 @@ function renderYield(j, body) {
         el("div", { class: "pin", style: `left:${x(v)}%`, title: "This estimate" })),
       el("p", { class: "fine" }, `Green band: the middle 80% of historical ${body.Crop} yields (${fmt(lo)} to ${fmt(hi)}); median ${fmt(j.typical_median)}. Black pin: this estimate.`));
   }
+  const di = j.disease_impact;
+  if (di) {
+    const keep = Math.max(0, Math.min(100, (di.production / (di.baseline_production || 1)) * 100)).toFixed(1);
+    b.append(el("h3", {}, `With ${di.disease} on ${di.crop}`),
+      el("div", { class: "scenario" },
+        el("div", { class: "bar2" }, el("i", { style: `width:${keep}%` })),
+        el("p", {}, el("b", {}, `${fmt(di.production)} ${j.production_unit}`), ` instead of ${fmt(di.baseline_production)} ${j.production_unit} if the field were healthy`),
+        el("p", { class: "note" }, `About ${fmt(di.production_lost)} ${j.production_unit} at risk (${(di.loss_fraction * 100).toFixed(1)}% of the healthy estimate): ${fmt(di.affected_share * 100)}% of the field affected, ${fmt(di.loss_in_affected * 100)}% lost on affected plants.`)),
+      el("p", { class: "fine" }, di.note));
+  }
+  const back = el("button", { class: "quiet", type: "button" }, `Check a ${body.Crop} leaf for disease`);
+  back.addEventListener("click", () => goCheckLeaf(body.Crop));
+  b.append(el("div", { class: "row" }, back));
   j.notes.forEach((n) => b.append(el("p", { class: "note" }, n)));
   b.append(el("p", { class: "fine" }, "This is a statistical estimate from past state-level records, not a guarantee. Weather in the season, pests and soil can move the real result. On held-out future years the typical error was about 16%."));
   $("ylabel").replaceChildren(
@@ -220,7 +276,8 @@ async function loadReport() {
         el("li", {}, "The disease model uses hand-crafted colour, texture and edge features with a scikit-learn classifier. A deep network such as MobileNet is the natural next step."),
         el("li", {}, "The yield model learns from state-level averages, so it describes typical outcomes for a crop, state and season rather than one particular farm. Rainfall, fertiliser and pesticide add little beyond crop and state in this data."),
         el("li", {}, "A photo check refuses blank, flat-colour, noisy or plant-free images. It is a sanity check, not a leaf detector: a colourful photo of something else can still pass and get a label."),
-        el("li", {}, "The yield model and the disease model are separate: a detected disease does not change the yield estimate.")));
+        el("li", {}, "The two tools are linked only where both datasets cover the crop (potato, maize and soybean). For those crops a diagnosed disease can lower the yield estimate, but the loss rate for affected plants is an assumed planning figure, not something learned from the data. Other crops are not linked."),
+        el("li", {}, "The yield model itself never sees leaf data. The disease scenario is a simple adjustment applied after the estimate.")));
     box.replaceChildren(...out);
     // let wide tables scroll sideways on a phone instead of overflowing the page
     box.querySelectorAll("table").forEach((t) => { const w = el("div", { class: "tablewrap" }); t.replaceWith(w); w.append(t); });

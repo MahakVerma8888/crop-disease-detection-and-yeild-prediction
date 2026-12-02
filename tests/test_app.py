@@ -138,5 +138,106 @@ class ApiTests(unittest.TestCase):
         self.assertGreater(ok / n, 0.8, f"{ok}/{n}")
 
 
+class LinkTests(unittest.TestCase):
+    """The leaf result and the yield estimate are connected for crops both datasets cover."""
+
+    def setUp(self):
+        self.c = app.test_client()
+
+    # ---- core.impact
+    def test_crop_map_targets_exist_in_yield_data(self):
+        from core import impact
+        crops = self.c.get("/api/meta").json["crops"]
+        for yield_crop in impact.CROP_MAP.values():
+            self.assertIn(yield_crop, crops)
+
+    def test_yield_link_only_for_shared_crops(self):
+        from core import impact
+        self.assertTrue(impact.yield_link("Potato", "oomycete")["available"])
+        self.assertEqual(impact.yield_link("Maize (corn)", "fungal")["yield_crop"], "Maize")
+        no = impact.yield_link("Tomato", "fungal")
+        self.assertFalse(no["available"])
+        self.assertIn("Tomato", no["reason"])
+
+    def test_disease_impact_math(self):
+        from core import impact
+        r = impact.disease_impact(10.0, 2.0, 0.5, 0.4)  # 20% of the healthy estimate
+        self.assertAlmostEqual(r["loss_fraction"], 0.2)
+        self.assertAlmostEqual(r["yield_per_ha"], 8.0)
+        self.assertAlmostEqual(r["production"], 16.0)
+        self.assertAlmostEqual(r["production_lost"], 4.0)
+
+    # ---- /api/yield with a disease scenario
+    def _potato(self, **extra):
+        body = {**GOOD, "Crop": "Potato", "State": "Uttar Pradesh", "Season": "Rabi", "Area": 4}
+        return self.c.post("/api/yield", json={**body, **extra})
+
+    def test_no_scenario_without_disease(self):
+        self.assertIsNone(self._potato().json["disease_impact"])
+
+    def test_scenario_lowers_production_not_baseline(self):
+        base = self._potato().json
+        r = self._potato(disease={"crop": "Potato", "condition": "Late blight",
+                                  "affected_share": 50, "loss_in_affected": 40}).json
+        di = r["disease_impact"]
+        self.assertEqual(r["yield_per_ha"], base["yield_per_ha"])  # headline stays the healthy estimate
+        self.assertAlmostEqual(di["baseline_production"], base["production"], delta=0.2)
+        self.assertAlmostEqual(di["production"], base["production"] * 0.8, delta=0.3)
+        self.assertGreater(di["production_lost"], 0)
+
+    def test_zero_affected_means_no_loss(self):
+        di = self._potato(disease={"crop": "Potato", "condition": "Healthy",
+                                   "affected_share": 0, "loss_in_affected": 40}).json["disease_impact"]
+        self.assertAlmostEqual(di["production"], di["baseline_production"], delta=0.2)
+
+    def test_scenario_rejects_wrong_crop_and_bad_numbers(self):
+        for dis in ({"crop": "Tomato", "affected_share": 10, "loss_in_affected": 10},
+                    {"crop": "Potato", "affected_share": 120, "loss_in_affected": 10},
+                    {"crop": "Potato", "affected_share": 10, "loss_in_affected": -5},
+                    {"crop": "Potato", "affected_share": "x", "loss_in_affected": 10},
+                    "late blight"):
+            r = self._potato(disease=dis)
+            self.assertEqual(r.status_code, 400, dis)
+            self.assertIn("error", r.json)
+
+    # ---- /api/disease hands the diagnosis to the yield module
+    def _fake_leaf(self, label, p):
+        import app as appmod
+
+        class Fake:
+            def predict_proba(self, X):
+                rest = (1 - p) / 2
+                return np.array([[p, rest, rest]])
+        classes = [label, "Apple___healthy", "Tomato___Late_blight"]
+        old = (appmod.DISEASE, appmod.GATE)
+        appmod.DISEASE, appmod.GATE = {"model": Fake(), "classes": classes}, None  # skip photo check for the fake
+        try:
+            buf = io.BytesIO()
+            Image.fromarray(np.random.default_rng(1).integers(0, 255, (96, 96, 3), dtype=np.uint8)).save(buf, "PNG")
+            buf.seek(0)
+            return self.c.post("/api/disease", data={"image": (buf, "x.png")}, content_type="multipart/form-data").json
+        finally:
+            appmod.DISEASE, appmod.GATE = old
+
+    def test_confident_potato_diagnosis_links_to_yield(self):
+        j = self._fake_leaf("Potato___Late_blight", 0.9)
+        self.assertTrue(j["confident"])
+        self.assertTrue(j["yield_link"]["available"])
+        self.assertEqual(j["yield_link"]["yield_crop"], "Potato")
+        self.assertGreater(j["yield_link"]["loss_in_affected_default"], 0)
+
+    def test_unlinked_crop_and_unsure_result_are_not_carried(self):
+        j = self._fake_leaf("Tomato___Late_blight", 0.9)
+        self.assertFalse(j["yield_link"]["available"])
+        j = self._fake_leaf("Potato___Late_blight", 0.4)  # below the 50% threshold
+        self.assertFalse(j["confident"])
+        self.assertFalse(j["yield_link"]["available"])
+
+    def test_healthy_leaf_links_with_no_default_loss(self):
+        j = self._fake_leaf("Potato___healthy", 0.95)
+        self.assertEqual(j["yield_link"]["loss_in_affected_default"], 0.0)
+        self.assertEqual(j["yield_link"]["affected_share_default"], 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

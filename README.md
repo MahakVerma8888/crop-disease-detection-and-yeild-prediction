@@ -22,7 +22,7 @@ Trained models are already in `models/`. To retrain:
 python scripts/train_yield.py                 # uses data/crop_yield.csv
 python scripts/train_disease.py data/images   # folder of class sub-folders (PlantVillage layout)
 python scripts/train_gate.py                  # photo-check thresholds
-python -m pytest tests                        # 12 tests
+python -m pytest tests                        # 22 tests
 ```
 
 ## Project layout
@@ -34,6 +34,7 @@ python -m pytest tests                        # 12 tests
 | `core/features.py` | Leaf-image feature extraction (colour, texture, edges), shared by training and the app |
 | `core/advice.py` | General crop-protection guidance per disease |
 | `core/gate.py` | Photo check: rejects blank, noisy or plant-free images before classification |
+| `core/impact.py` | The link between the two tools: crop mapping and the disease-to-yield scenario |
 | `scripts/train_disease.py` | Feature extraction, model comparison, evaluation, confusion matrix |
 | `scripts/train_yield.py` | Yield model, baselines, temporal hold-out, feature importance |
 | `scripts/train_gate.py` | Learns the photo-check thresholds from the training features |
@@ -42,7 +43,7 @@ python -m pytest tests                        # 12 tests
 | `models/` | Saved models and yield-form metadata |
 | `reports/` | Metrics (JSON) and the confusion matrix image |
 | `data/crop_yield.csv` | Yield dataset |
-| `tests/test_app.py` | Automated checks for the API |
+| `tests/test_app.py` | Automated checks for the API, including the leaf-to-yield link |
 
 ## Data
 
@@ -58,6 +59,18 @@ python -m pytest tests                        # 12 tests
 - **Yield model.** Gradient boosting on log(yield) with crop, state and season as native categories. Compared with ridge regression and random forest (the forest scores higher on raw-yield R² but is 67.5 MB vs 2.4 MB; typical error is about the same), and checked on a temporal hold-out (train to 2014, test 2015–2020).
 - **Area is not a model input.** In the dataset, area is a state-wide total, so using it would make the model fail for a single farm. The app multiplies yield per hectare by your area.
 
+## How the two tools are connected
+
+The leaf model and the yield model are trained separately, but the app uses one to inform the other:
+
+1. **Leaf check to yield.** After a confident diagnosis, the result offers a button that opens the yield tab with the crop already selected and a "disease found" panel. The panel has two numbers: the share of the field affected and the yield lost on affected plants.
+2. **Scenario on the estimate.** `/api/yield` accepts an optional `disease` object and returns `disease_impact`: production if the field were healthy, production with the disease, and the amount at risk. `production_with_disease = healthy × (1 − affected share × loss on affected plants)`.
+3. **Yield back to leaf check.** The yield result has a button that sends the user to the leaf check for the same crop.
+
+Where it applies: only crops present in both datasets are linked (potato, maize and soybean, via `core/impact.py`). Other crops, such as tomato or apple, have no yield records, so the app says so instead of guessing. A diagnosis below the 50% confidence threshold is not carried across.
+
+The loss rate for affected plants (by disease type) is an assumed planning figure and is not learned from either dataset. It is editable in the form, and the app labels the result a scenario, not a forecast.
+
 See `reports/` and the in-app results tab for numbers.
 
 ## Limits
@@ -66,6 +79,7 @@ See `reports/` and the in-app results tab for numbers.
 - Images of the same physical leaf can land in both train and test, so the accuracy figure is an upper bound.
 - The disease model is classical machine learning, not a deep network. The deep-learning environment (PyTorch/TensorFlow) could not be installed in the build sandbox. Swapping in a MobileNet is the natural upgrade.
 - The yield model captures typical outcomes for a crop, state and season. It does not see soil, variety, irrigation or in-season weather.
+- The leaf-to-yield link covers only potato, maize and soybean, and its loss rate is an assumption you can change, not a measured value.
 - Disease advice is general guidance. Confirm with a local agriculture office before spraying.
 
 ## Training images (not in this repo)

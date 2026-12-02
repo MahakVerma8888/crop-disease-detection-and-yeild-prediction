@@ -116,3 +116,14 @@ footer p{margin:0;max-width:90ch}
 @media (prefers-reduced-motion:no-preference){
   .ruler .fill{transition:width .5s ease-out}
 }
+
+/* ---- link between leaf check and yield ---- */
+.ctx{border:2px solid var(--blight);border-radius:10px;padding:12px 14px;margin:0 0 16px;background:#fbf3f1}
+.ctx legend{font:700 .9rem var(--sans);color:var(--blight);padding:0 6px}
+.ctx-line{margin:0 0 10px;font-weight:600}
+#leaf-ctx{background:var(--mist);border-left:4px solid var(--canopy);padding:8px 12px;border-radius:4px;font-weight:500}
+.linkcard{border:2px solid var(--canopy);border-radius:10px;padding:12px 14px;margin:16px 0;background:#f1f6ee}
+.linkcard h3{margin-top:0}
+.linkcard p{margin:0 0 10px}
+.scenario .bar2{height:10px;border-radius:5px;background:var(--blight);overflow:hidden;margin:6px 0 10px}
+.scenario .bar2 i{display:block;height:100%;background:var(--canopy)}

@@ -16,6 +16,7 @@ from PIL import Image, UnidentifiedImageError
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from core import gate as leaf_gate  # noqa: E402
+from core import impact  # noqa: E402
 from core.advice import lookup  # noqa: E402
 from core.features import extract, load_rgb  # noqa: E402
 
@@ -106,8 +107,12 @@ def disease():
                     "probability": round(float(proba[i]), 4)})
     best = lookup(classes[order[0]])
     conf = float(proba[order[0]])
+    confident = conf >= CONF_THRESHOLD
+    # Hand the diagnosis to the yield module only when the model is sure of it.
+    link = impact.yield_link(best["crop"], best["kind"]) if confident else {"available": False, "yield_crop": None,
+           "reason": "The model is not sure about this leaf, so it is not carried into a yield estimate."}
     return jsonify(prediction=best | {"label": classes[order[0]], "confidence": round(conf, 4)},
-                   top3=top, confident=conf >= CONF_THRESHOLD, threshold=CONF_THRESHOLD)
+                   top3=top, confident=confident, threshold=CONF_THRESHOLD, yield_link=link)
 
 
 _LABELS = {"Crop_Year": "Year", "Area": "Area", "Annual_Rainfall": "Annual rainfall",
@@ -157,11 +162,25 @@ def predict_yield():
     if year > YMETA["year_max"]:
         notes.append(f"The model was trained on {YMETA['year_min']}-{YMETA['year_max']}; later years are extrapolated.")
     coconut = d["Crop"].lower().startswith("coconut")
+    scenario = None
+    dis = d.get("disease")
+    if dis:  # optional: a diagnosed leaf disease reduces the estimate for the linked crop
+        try:
+            if not isinstance(dis, dict):
+                raise ValueError("Disease details must be an object.")
+            if impact.CROP_MAP.get(dis.get("crop")) != d["Crop"]:
+                raise ValueError("The diagnosed leaf belongs to a different crop than the one selected.")
+            share = _num({"Affected share": dis.get("affected_share")}, "Affected share", 0, 100) / 100
+            loss = _num({"Loss on affected plants": dis.get("loss_in_affected")}, "Loss on affected plants", 0, 100) / 100
+        except ValueError as e:
+            return jsonify(error=str(e)), 400
+        scenario = impact.disease_impact(y, area, share, loss) | {
+            "disease": dis.get("condition") or "", "crop": dis.get("crop"), "note": impact.ASSUMPTION_NOTE}
     return jsonify(yield_per_ha=round(y, 3), production=round(y * area, 1),
                    unit="nuts per hectare" if coconut else "tonnes per hectare",
                    production_unit="nuts" if coconut else "tonnes",
                    typical_low=ref and round(ref["y_p10"], 3), typical_median=ref and round(ref["y_median"], 3),
-                   typical_high=ref and round(ref["y_p90"], 3), notes=notes)
+                   typical_high=ref and round(ref["y_p90"], 3), notes=notes, disease_impact=scenario)
 
 
 @app.errorhandler(413)
