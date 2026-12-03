@@ -406,7 +406,7 @@ async function settings() {
   await loadMeta();
   const e2 = msgBox("err");
   const pref = async (patch, note) => { try { ME = (await api("PATCH", "/api/me", { prefs: patch })).user; applyTheme(); toast(note || "Saved"); } catch (x) { say(e2, x.message); } };
-  const theme = el("select", { on: { change: () => pref({ theme: theme.value }) } }, ...[["system", "Match my device"], ["light", "Light"], ["dark", "Dark"]].map(([v, l]) => el("option", { value: v, selected: v === prefs().theme }, l)));
+  const theme = el("select", { on: { change: () => pref({ theme: theme.value }) } }, ...[["dark", "Dark steel"], ["light", "Light steel"]].map(([v, l]) => el("option", { value: v, selected: v === prefs().theme }, l)));
   const unit = el("select", { on: { change: () => pref({ area_unit: unit.value }) } }, el("option", { value: "ha", selected: prefs().area_unit === "ha" }, "Hectares"), el("option", { value: "acre", selected: prefs().area_unit === "acre" }, "Acres"));
   const st = el("select", { on: { change: () => pref({ default_state: st.value }) } }, el("option", { value: "" }, "No default"), ...META.states.map((s) => el("option", { value: s, selected: s === prefs().default_state }, s)));
   const auto = el("input", { type: "checkbox", checked: prefs().autosave, on: { change: () => pref({ autosave: auto.checked }) } });

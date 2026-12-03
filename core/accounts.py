@@ -15,7 +15,7 @@ bp = Blueprint("accounts", __name__)
 
 EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,}$")
 PREF_CHOICES = {"theme": {"system", "light", "dark"}, "area_unit": {"ha", "acre"}}
-PREF_DEFAULTS = {"theme": "system", "area_unit": "ha", "default_state": "", "autosave": True}
+PREF_DEFAULTS = {"theme": "dark", "area_unit": "ha", "default_state": "", "autosave": True}
 MAX_SUMMARY_BYTES = 8000
 _attempts = {}  # ip -> [timestamps]; small in-memory brake on password guessing
 
