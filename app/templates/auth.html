@@ -16,13 +16,13 @@
     <div class="box">
       {% if mode == "signup" %}
       <h1>Create your account</h1>
-      <p class="sub">Keep your diagnoses and harvest estimates in one journal, on any device.</p>
+      <p class="sub">Keep your diagnoses and harvest estimates in one journal, on any device. We will email you a code to confirm your address.</p>
       <form id="form" novalidate>
         <label class="f">Your name<input id="name" autocomplete="name" required maxlength="60"></label>
         <label class="f">Email<input id="email" type="email" autocomplete="email" required></label>
         <label class="f">Password<input id="password" type="password" autocomplete="new-password" minlength="8" required><small>At least 8 characters.</small></label>
         <p class="msg err" id="err" role="alert" hidden></p>
-        <button class="btn wide" id="go" type="submit">Create account</button>
+        <button class="btn wide" id="go" type="submit">Email me a code</button>
       </form>
       <p class="alt">Already have an account? <a href="/login">Sign in</a></p>
       {% else %}
@@ -30,15 +30,27 @@
       <p class="sub">Sign in to open your journal and pick up where you left off.</p>
       <form id="form" novalidate>
         <label class="f">Email<input id="email" type="email" autocomplete="email" required></label>
-        <label class="f">Password<input id="password" type="password" autocomplete="current-password" required></label>
+        <label class="f">Password<input id="password" type="password" autocomplete="current-password" required><small><a href="#" id="forgot">Forgot your password?</a></small></label>
         <p class="msg err" id="err" role="alert" hidden></p>
         <button class="btn wide" id="go" type="submit">Sign in</button>
       </form>
       <p class="alt">New here? <a href="/signup">Create an account</a></p>
       {% endif %}
+      <form id="vform" novalidate hidden>
+        <h1 id="vtitle">Check your email</h1>
+        <p class="sub">We sent a 6-digit code to <b id="vmail"></b>. It works for 10 minutes.</p>
+        <label class="f">Code<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" class="otp" required></label>
+        <label class="f" id="newpw" hidden>New password<input id="npassword" type="password" autocomplete="new-password" minlength="8"><small>At least 8 characters.</small></label>
+        <p class="msg err" id="verr" role="alert" hidden></p>
+        <p class="msg ok" id="vok" role="status" hidden></p>
+        <button class="btn wide" id="vgo" type="submit">Verify and continue</button>
+        <p class="alt"><button class="linkbtn" id="resend" type="button">Send a new code</button> · <button class="linkbtn" id="back" type="button">Use a different email</button></p>
+      </form>
+      <div id="guestbox">
       <div class="or"><span>or</span></div>
       <button class="btn ghost wide" id="guest" type="button">Continue as a guest</button>
       <p class="fine">A guest session can be turned into a full account later from Settings.</p>
+      </div>
     </div>
   </section>
   <aside class="art" aria-hidden="true">

@@ -25,6 +25,18 @@ CREATE TABLE IF NOT EXISTS journal (
   note TEXT NOT NULL DEFAULT '',
   created_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS email_codes (
+  email TEXT NOT NULL,
+  purpose TEXT NOT NULL CHECK (purpose IN ('signup','reset')),
+  code_hash TEXT NOT NULL,
+  name TEXT,
+  pw_hash TEXT,
+  guest_uid INTEGER,
+  expires REAL NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  sent_at REAL NOT NULL,
+  PRIMARY KEY (email, purpose)
+);
 CREATE INDEX IF NOT EXISTS journal_user ON journal(user_id, created_at DESC);
 """
 

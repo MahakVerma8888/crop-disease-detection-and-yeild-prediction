@@ -16,3 +16,10 @@ label.f small{display:block;margin-top:5px;font-weight:400;color:var(--ink-3)}
 .art svg{position:absolute;inset:0;width:100%;height:100%}
 .art blockquote{position:absolute;left:44px;right:44px;top:56px;margin:0;font:700 1.9rem/1.25 var(--head);color:#E8ECEE;letter-spacing:-.02em;max-width:14ch}
 @media (max-width:860px){.split{grid-template-columns:1fr}.art{display:none}}
+
+.otp{letter-spacing:.5em;font:700 1.5rem var(--head);text-align:center}
+.msg.ok{color:var(--paddy-d)}
+.linkbtn{background:none;border:0;padding:0;font:inherit;color:var(--ink-2);text-decoration:underline;text-decoration-color:var(--paddy);text-underline-offset:4px;cursor:pointer}
+.linkbtn:hover{color:var(--ink)}
+label.f small a{color:var(--ink-2)}
+[hidden]{display:none!important}

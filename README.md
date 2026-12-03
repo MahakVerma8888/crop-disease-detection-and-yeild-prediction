@@ -95,3 +95,17 @@ See `reports/` and the in-app results tab for numbers.
 ## Training images (not in this repo)
 
 The 11,227 PlantVillage training images (198 MB) are not stored here. To retrain the disease model, download PlantVillage (github.com/spMohanty/PlantVillage-Dataset, colour images), use `scripts/fetch_images.py` / `scripts/fetch_all.sh` to place up to 300 images per class under `data/images/<class>/`, then run `python scripts/train_disease.py data/images`. The trained models in `models/` already work without them.
+
+## Email verification (OTP)
+
+Sign-up, guest upgrade and password reset use a 6-digit code sent by email (valid 10 minutes, 5 tries, 30 s between resends). Codes are stored hashed. To send real email set these before starting the app:
+
+```
+SEEDILY_SMTP_HOST=smtp.gmail.com
+SEEDILY_SMTP_PORT=587          # 465 uses SSL, anything else STARTTLS
+SEEDILY_SMTP_USER=you@gmail.com
+SEEDILY_SMTP_PASS=<app password>
+SEEDILY_MAIL_FROM="Seedily <you@gmail.com>"   # optional
+```
+
+With no `SEEDILY_SMTP_HOST` (local development) the email is printed in the server log instead.

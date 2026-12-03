@@ -389,12 +389,20 @@ async function report() {
 }
 
 /* ======================================================= SETTINGS */
+/* Guest upgrade, step two: the emailed 6-digit code finishes the account. */
+function codeStep(form, e, email) {
+  const c = el("input", { inputmode: "numeric", maxlength: 6, autocomplete: "one-time-code", required: true });
+  const f2 = el("form", { novalidate: true }, el("p", { class: "d" }, `We sent a 6-digit code to ${email}. It works for 10 minutes.`), field("Code", c), e, el("div", { class: "row", style: "margin:0" }, el("button", { class: "btn", type: "submit" }, "Verify and create account")));
+  f2.addEventListener("submit", async (ev) => { ev.preventDefault(); say(e, ""); try { const j = await api("POST", "/api/auth/verify", { email, code: c.value }); ME = j.user; paintWho(); toast("Account created"); settings(); } catch (x) { say(e, x.message); } });
+  form.replaceWith(f2); c.focus();
+}
+
 async function settings() {
   const sections = [header("Settings")];
   if (ME.guest) {
     const e = msgBox("err"), n = el("input", { required: true, maxlength: 60, autocomplete: "name" }), m = el("input", { type: "email", required: true, autocomplete: "email" }), p = el("input", { type: "password", minlength: 8, required: true, autocomplete: "new-password" });
     const form = el("form", { novalidate: true }, field("Your name", n), field("Email", m), field("Password (at least 8 characters)", p), e, el("div", { class: "row", style: "margin:0" }, el("button", { class: "btn", type: "submit" }, "Create account")));
-    form.addEventListener("submit", async (ev) => { ev.preventDefault(); say(e, ""); try { const j = await api("POST", "/api/auth/upgrade", { name: n.value, email: m.value, password: p.value }); ME = j.user; paintWho(); toast("Account created"); settings(); } catch (x) { say(e, x.message); } });
+    form.addEventListener("submit", async (ev) => { ev.preventDefault(); say(e, ""); try { const j = await api("POST", "/api/auth/upgrade", { name: n.value, email: m.value, password: p.value }); codeStep(form, e, j.email); } catch (x) { say(e, x.message); } });
     sections.push(el("section", {}, el("h2", {}, "Create your account"), el("p", { class: "d" }, "You are a guest. Create an account to keep your journal and open it on other devices. What you saved so far stays."), form));
   } else {
     const e = msgBox("err"), n = el("input", { value: ME.name, required: true, maxlength: 60 });

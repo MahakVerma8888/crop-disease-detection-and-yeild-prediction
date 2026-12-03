@@ -9,7 +9,7 @@ from functools import wraps
 from flask import Blueprint, g, jsonify, redirect, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import store
+from . import mailer, store
 
 bp = Blueprint("accounts", __name__)
 
@@ -112,6 +112,61 @@ def public_user(u):
     return {"id": u["id"], "name": u["name"], "email": u["email"], "guest": u["guest"], "prefs": _prefs(u)}
 
 
+# ------------------------------------------------------------------ email codes
+CODE_TTL = 600        # a code works for 10 minutes
+CODE_TRIES = 5        # wrong guesses allowed per code
+RESEND_WAIT = 30      # seconds between emails to one address
+
+
+def _hash_code(email, code):
+    import hashlib
+    return hashlib.sha256(f"{current_app_key()}|{email}|{code}".encode()).hexdigest()
+
+
+def current_app_key():
+    from flask import current_app
+    return str(current_app.config["SECRET_KEY"])
+
+
+def _issue_code(con, email, purpose, name=None, pw_hash=None, guest_uid=None):
+    """Store a fresh 6-digit code (hashed) and email it. Returns an error response or None."""
+    row = con.execute("SELECT sent_at FROM email_codes WHERE email=? AND purpose=?", (email, purpose)).fetchone()
+    if row and time.time() - row["sent_at"] < RESEND_WAIT:
+        wait = int(RESEND_WAIT - (time.time() - row["sent_at"])) + 1
+        return jsonify(error=f"Wait {wait} seconds before asking for another code."), 429
+    code = f"{secrets.randbelow(10**6):06d}"
+    with con:
+        con.execute("INSERT OR REPLACE INTO email_codes(email,purpose,code_hash,name,pw_hash,guest_uid,expires,attempts,sent_at) "
+                    "VALUES(?,?,?,?,?,?,?,0,?)",
+                    (email, purpose, _hash_code(email, code), name, pw_hash, guest_uid, time.time() + CODE_TTL, time.time()))
+    what = "finish creating your Seedily account" if purpose == "signup" else "reset your Seedily password"
+    try:
+        mailer.send(email, f"Your Seedily code: {code}",
+                    f"Use this code to {what}:\n\n    {code}\n\nIt works for 10 minutes. "
+                    "If you did not ask for it, ignore this email and nothing will change.\n\nSeedily")
+    except Exception:
+        mailer.log.exception("could not send email")
+        with con:
+            con.execute("DELETE FROM email_codes WHERE email=? AND purpose=?", (email, purpose))
+        return jsonify(error="We could not send the email right now. Check the address and try again."), 502
+    return None
+
+
+def _check_code(con, email, purpose, code):
+    """Return (row, None) when the code is right, else (None, error response)."""
+    row = con.execute("SELECT * FROM email_codes WHERE email=? AND purpose=?", (email, purpose)).fetchone()
+    code = re.sub(r"\D", "", str(code or ""))
+    if not row or row["expires"] < time.time():
+        return None, (jsonify(error="That code has expired. Ask for a new one."), 400)
+    if row["attempts"] >= CODE_TRIES:
+        return None, (jsonify(error="Too many wrong codes. Ask for a new one."), 429)
+    if not secrets.compare_digest(row["code_hash"], _hash_code(email, code)):
+        with con:
+            con.execute("UPDATE email_codes SET attempts=attempts+1 WHERE email=? AND purpose=?", (email, purpose))
+        return None, (jsonify(error="That code is not right. Check the email and try again."), 400)
+    return row, None
+
+
 # ------------------------------------------------------------------ auth
 @bp.post("/api/auth/signup")
 def signup():
@@ -125,11 +180,94 @@ def signup():
     con = db()
     if con.execute("SELECT 1 FROM users WHERE email=?", (email,)).fetchone():
         return jsonify(error="An account with this email already exists. Sign in instead."), 409
+    bad = _issue_code(con, email, "signup", name=name, pw_hash=generate_password_hash(pw))
+    return bad or (jsonify(ok=True, verify=True, email=email), 202)
+
+
+@bp.post("/api/auth/verify")
+def verify():
+    """Step two of sign-up: the emailed code creates the account (or upgrades a guest)."""
+    if _throttle():
+        return jsonify(error="Too many attempts. Wait a few minutes and try again."), 429
+    d = request.get_json(silent=True) or {}
+    try:
+        email = _clean_email(d.get("email"))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    con = db()
+    row, bad = _check_code(con, email, "signup", d.get("code"))
+    if bad:
+        return bad
+    if con.execute("SELECT 1 FROM users WHERE email=?", (email,)).fetchone():
+        return jsonify(error="An account with this email already exists. Sign in instead."), 409
+    guest = None
+    if row["guest_uid"] and session.get("uid") == row["guest_uid"]:
+        guest = con.execute("SELECT id FROM users WHERE id=? AND is_guest=1", (row["guest_uid"],)).fetchone()
     with con:
-        cur = con.execute("INSERT INTO users(name,email,pw_hash,is_guest,created_at) VALUES(?,?,?,0,?)",
-                          (name, email, generate_password_hash(pw), store.now()))
-    _start(cur.lastrowid)
-    return jsonify(ok=True, redirect="/app"), 201
+        if guest:
+            uid = guest["id"]
+            con.execute("UPDATE users SET name=?, email=?, pw_hash=?, is_guest=0 WHERE id=?", (row["name"], email, row["pw_hash"], uid))
+        else:
+            uid = con.execute("INSERT INTO users(name,email,pw_hash,is_guest,created_at) VALUES(?,?,?,0,?)",
+                              (row["name"], email, row["pw_hash"], store.now())).lastrowid
+        con.execute("DELETE FROM email_codes WHERE email=? AND purpose='signup'", (email,))
+    _start(uid)
+    return jsonify(ok=True, redirect="/app", user=public_user(store.user_dict(con.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()))), 201
+
+
+@bp.post("/api/auth/resend")
+def resend():
+    if _throttle():
+        return jsonify(error="Too many attempts. Wait a few minutes and try again."), 429
+    d = request.get_json(silent=True) or {}
+    try:
+        email = _clean_email(d.get("email"))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    con = db()
+    purpose = "reset" if d.get("purpose") == "reset" else "signup"
+    row = con.execute("SELECT * FROM email_codes WHERE email=? AND purpose=?", (email, purpose)).fetchone()
+    if not row:
+        return jsonify(ok=True)  # nothing pending; do not reveal anything
+    bad = _issue_code(con, email, purpose, row["name"], row["pw_hash"], row["guest_uid"])
+    return bad or jsonify(ok=True)
+
+
+@bp.post("/api/auth/forgot")
+def forgot():
+    """Email a reset code. The reply is the same whether or not the address has an account."""
+    if _throttle():
+        return jsonify(error="Too many attempts. Wait a few minutes and try again."), 429
+    d = request.get_json(silent=True) or {}
+    try:
+        email = _clean_email(d.get("email"))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    con = db()
+    if con.execute("SELECT 1 FROM users WHERE email=? AND is_guest=0", (email,)).fetchone():
+        bad = _issue_code(con, email, "reset")
+        if bad and bad[1] != 429:
+            return bad
+    return jsonify(ok=True, email=email)
+
+
+@bp.post("/api/auth/reset")
+def reset():
+    if _throttle():
+        return jsonify(error="Too many attempts. Wait a few minutes and try again."), 429
+    d = request.get_json(silent=True) or {}
+    try:
+        email, pw = _clean_email(d.get("email")), _clean_password(d.get("password"))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    con = db()
+    row, bad = _check_code(con, email, "reset", d.get("code"))
+    if bad:
+        return bad
+    with con:
+        con.execute("UPDATE users SET pw_hash=? WHERE email=? AND is_guest=0", (generate_password_hash(pw), email))
+        con.execute("DELETE FROM email_codes WHERE email=? AND purpose='reset'", (email,))
+    return jsonify(ok=True)
 
 
 @bp.post("/api/auth/login")
@@ -177,11 +315,8 @@ def upgrade():
     con = db()
     if con.execute("SELECT 1 FROM users WHERE email=?", (email,)).fetchone():
         return jsonify(error="An account with this email already exists. Sign in instead."), 409
-    with con:
-        con.execute("UPDATE users SET name=?, email=?, pw_hash=?, is_guest=0 WHERE id=?",
-                    (name, email, generate_password_hash(pw), u["id"]))
-    g.pop("user", None)
-    return jsonify(ok=True, user=public_user(current_user()))
+    bad = _issue_code(con, email, "signup", name=name, pw_hash=generate_password_hash(pw), guest_uid=u["id"])
+    return bad or (jsonify(ok=True, verify=True, email=email), 202)
 
 
 # ------------------------------------------------------------------ profile

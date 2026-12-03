@@ -11,7 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "app"))
 from app import app  # noqa: E402
-from core import accounts  # noqa: E402
+from core import accounts, mailer  # noqa: E402
 
 GOOD = {"Crop": "Rice", "State": "Punjab", "Season": "Kharif", "Crop_Year": 2019,
         "Area": 2, "Annual_Rainfall": 800, "Fert_per_ha": 150, "Pest_per_ha": 0.4}
@@ -252,6 +252,13 @@ if __name__ == "__main__":
     unittest.main()
 
 
+def last_code(email):
+    """The 6-digit code in the newest email sent to this address."""
+    import re
+    mail = [m for m in mailer.OUTBOX if m["to"] == email][-1]
+    return re.search(r"\b(\d{6})\b", mail["text"]).group(1)
+
+
 def fresh():
     accounts._attempts.clear()
     c = app.test_client()
@@ -277,7 +284,13 @@ class AccountTests(unittest.TestCase):
         c = fresh()
         email = f"t{os.urandom(4).hex()}@example.com"
         self.assertEqual(c.post("/api/auth/signup", json={"name": "Test User", "email": email, "password": "short"}).status_code, 400)
-        self.assertEqual(c.post("/api/auth/signup", json={"name": "Test User", "email": email, "password": "longenough1"}).status_code, 201)
+        r = c.post("/api/auth/signup", json={"name": "Test User", "email": email, "password": "longenough1"})
+        self.assertEqual((r.status_code, r.json["verify"]), (202, True))
+        self.assertEqual(c.get("/api/me").status_code, 401)  # no account until the code is entered
+        good = last_code(email)
+        wrong = "000000" if good != "000000" else "111111"
+        self.assertEqual(c.post("/api/auth/verify", json={"email": email, "code": wrong}).status_code, 400)
+        self.assertEqual(c.post("/api/auth/verify", json={"email": email, "code": good}).status_code, 201)
         self.assertEqual(c.get("/api/me").json["user"]["email"], email)
         self.assertEqual(c.post("/api/auth/signup", json={"name": "Dup", "email": email, "password": "longenough1"}).status_code, 409)
         c.post("/api/auth/logout")
@@ -301,6 +314,32 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(a.delete(f"/api/journal/{i}").status_code, 200)
         self.assertEqual(a.get("/api/dashboard").json["counts"]["leaf"], 0)
 
+    def test_code_limits_and_password_reset(self):
+        c = fresh()
+        email = f"r{os.urandom(4).hex()}@example.com"
+        c.post("/api/auth/signup", json={"name": "Reset Me", "email": email, "password": "longenough1"})
+        self.assertEqual(c.post("/api/auth/resend", json={"email": email}).status_code, 429)  # too soon
+        code = last_code(email)
+        wrong = "000000" if code != "000000" else "111111"
+        for _ in range(accounts.CODE_TRIES):
+            accounts._attempts.clear()
+            c.post("/api/auth/verify", json={"email": email, "code": wrong})
+        accounts._attempts.clear()
+        self.assertEqual(c.post("/api/auth/verify", json={"email": email, "code": code}).status_code, 429)  # locked out
+        # a new code starts over; forgot-password then sets a new password
+        import sqlite3
+        from core import store
+        con = sqlite3.connect(store.db_path()); con.execute("UPDATE email_codes SET sent_at=0, attempts=0 WHERE email=?", (email,)); con.commit(); con.close()
+        c.post("/api/auth/resend", json={"email": email})
+        self.assertEqual(c.post("/api/auth/verify", json={"email": email, "code": last_code(email)}).status_code, 201)
+        c.post("/api/auth/logout")
+        self.assertEqual(c.post("/api/auth/forgot", json={"email": "nobody@example.com"}).json["ok"], True)  # same reply, no account
+        self.assertFalse([m for m in mailer.OUTBOX if m["to"] == "nobody@example.com"])
+        self.assertEqual(c.post("/api/auth/forgot", json={"email": email}).status_code, 200)
+        self.assertEqual(c.post("/api/auth/reset", json={"email": email, "code": last_code(email), "password": "brandnew-pass1"}).status_code, 200)
+        self.assertEqual(c.post("/api/auth/login", json={"email": email, "password": "longenough1"}).status_code, 401)
+        self.assertEqual(c.post("/api/auth/login", json={"email": email, "password": "brandnew-pass1"}).status_code, 200)
+
     def test_prefs_validation_and_guest_upgrade(self):
         c = authed()
         self.assertEqual(c.patch("/api/me", json={"prefs": {"theme": "neon"}}).status_code, 400)
@@ -308,7 +347,9 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(c.get("/api/me").json["user"]["prefs"]["area_unit"], "acre")
         c.post("/api/journal", json={"kind": "yield", "title": "t", "summary": {}})
         email = f"u{os.urandom(4).hex()}@example.com"
-        self.assertEqual(c.post("/api/auth/upgrade", json={"name": "Up Grade", "email": email, "password": "longenough1"}).status_code, 200)
+        self.assertEqual(c.post("/api/auth/upgrade", json={"name": "Up Grade", "email": email, "password": "longenough1"}).status_code, 202)
+        self.assertTrue(c.get("/api/me").json["user"]["guest"])
+        self.assertEqual(c.post("/api/auth/verify", json={"email": email, "code": last_code(email)}).status_code, 201)
         self.assertFalse(c.get("/api/me").json["user"]["guest"])
         self.assertEqual(len(c.get("/api/journal").json["items"]), 1)
 
